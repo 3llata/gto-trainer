@@ -21,8 +21,8 @@ button,select{font:inherit;color:inherit;border:0;border-radius:10px;cursor:poin
 select{background:var(--field);color:var(--ink);font-weight:600;padding-right:8px;max-width:100%}
 /* header */
 header{display:flex;align-items:center;gap:4px 28px;flex-wrap:wrap;padding:14px max(4vw,16px) 6px}
-.brand{background:none;padding:0;text-align:left;display:flex;align-items:center;gap:10px;font:800 22px/1 var(--display)}.brand svg{width:auto;height:48px;flex:none}
-.brand .edge{stroke:light-dark(#0b6b45,#f4c542)}
+.brand{background:none;padding:0;text-align:left;display:flex;align-items:center;gap:10px;font:800 22px/1 var(--display)}.brand svg{width:54px;height:54px;flex:none}
+
 nav{display:flex;gap:4px;flex:1}
 nav button,.lang button{background:none;white-space:nowrap;padding:8px 12px;position:relative}
 nav button{font:600 18px/1 var(--display)}
@@ -141,7 +141,7 @@ h3{font:700 18px/1.3 var(--display);margin:0}.leaks{margin:14px 0 0;padding:0;li
 @media(max-width:900px){.menucols{grid-template:"where" "what" "how"/minmax(0,1fr)}.menu .launch:has(#start){margin:0 calc(-1*max(4vw,16px));padding:10px max(4vw,16px)}.menu .launch p{flex-basis:200px;font-size:17px}.menu .launch .next{min-width:200px;flex:1}}
 @media(hover:none){.acts kbd{display:none}}
 @media(max-width:640px){
-body{font-size:16px}header{padding-top:10px;gap:0 12px}.brand{font-size:20px}.brand svg{height:42px}
+body{font-size:16px}header{padding-top:10px;gap:0 12px}.brand{font-size:20px}.brand svg{width:46px;height:46px}
 nav{flex-basis:calc(100% - 56px);justify-content:space-between;margin-left:-6px;gap:0}#theme{order:4;margin-right:-8px}nav button{font-size:16px;padding:8px 6px}nav button::after{left:6px;right:6px}.lang button{padding:8px 6px;font-size:15px}
 .top{gap:10px}.top .bar{width:100%}.top .bar label{flex:1}.top .bar label:first-child{flex:1.9}.bar select{width:100%;padding:8px 4px 8px 10px}main>.bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}main>.bar label:first-child{grid-column:span 2}main>.bar>button{align-self:end}.score{width:100%;justify-content:space-between;gap:4px 12px}.score b{font-size:21px}
 .acts{gap:8px}.acts button{min-width:0;flex:1 1 96px;min-height:56px;padding:8px 6px;font-size:18px}
