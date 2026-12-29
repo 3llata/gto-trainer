@@ -1,7 +1,8 @@
 # GTO Trainer
 
-Site statique pour étudier le poker avec CFR : heads-up, 3-max, 6-max et 9-max, en darija, français et anglais. En mode darija, l'interface reste en anglais et seules les explications sont en darija (écriture arabe, de droite à gauche).
+Site statique pour étudier le poker avec CFR : heads-up, 3-max, 6-max et 9-max, en darija, français et anglais. En mode darija, les boutons et les titres restent en anglais ; les questions et les explications sont en darija (écriture arabe, de droite à gauche).
 
+- **Menu** : à l'ouverture, choix du format, de la position, du type, du tapis, de la difficulté, du nombre de mains et du temps par décision. En fin de session, un résumé montre les erreurs les plus chères.
 - **Drill** : une situation, votre réponse, puis l'EV de chaque action et l'explication.
 - **Stats** : les leaks, c'est-à-dire les spots où l'on perd le plus d'EV, avec un bouton pour les travailler. L'historique reste dans le navigateur.
 - **Charts** : toutes les ranges, main par main.

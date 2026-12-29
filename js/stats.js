@@ -18,7 +18,7 @@ const worst = rows => { const c = {}; for (const r of rows) { const k = slip(r);
 
 function statsView() {
   const all = tally(log), few = 20, n = all.n;
-  if (n < few) { $("#main").innerHTML = `<div class="sheet prose"><h1>${t("leakT")}</h1><p${rtl()}>${say(t("leakFew", few - n))}</p><button class="go" id="toDrill">${t("drill")}</button></div>`; $("#toDrill").onclick = () => { view = "drill"; render(); }; return; }
+  if (n < few) { $("#main").innerHTML = `<div class="sheet prose"><h1>${t("leakT")}</h1><p${rtl()}>${say(t("leakFew", few - n))}</p><button class="go" id="toDrill">${t("drill")}</button></div>`; $("#toDrill").onclick = () => { view = "menu"; render(); }; return; }
   const spots = groups(log, r => r.slice(0, 4).join()).filter(g => g.n >= 5 && g.n - g.ok >= 2 && g.lost > 0).sort((a, b) => b.lost - a.lost).slice(0, 3);
   const slips = ["tight", "loose", "passive", "wild"].map(k => [k, log.filter(r => slip(r) === k)]), bad = Math.max(1, n - all.ok);
   const row = (name, g) => `<tr><td>${name}</td><td class="n">${g.n}</td><td class="n">${Math.round(g.ok / g.n * 100)}%</td><td class="n">${(g.lost / g.n).toFixed(2)}</td></tr>`;
@@ -26,10 +26,10 @@ function statsView() {
   $("#main").innerHTML = `<div class="top"><h1>${t("leakT")}</h1><div class="score"><span>${t("hands")}<b>${n}</b></span><span>${t("right")}<b>${Math.round(all.ok / n * 100)}%</b></span><span>${t("per100")}<b>${(all.lost / n * 100).toFixed(0)}bb</b></span><button id="wipe">${t("wipe")}</button></div></div>
     <div class="cols"><section class="sheet"><h2>${t("leakTop")}</h2>${spots.length ? `<ol class="leaks">${spots.map((g, i) => {
       const r = g.rows[0], w = worst(g.rows);
-      return `<li><h3>${t(r[0])}, ${fmtName(r[1])}: ${pos(r[1], r[3])}, ${spotName(r[0], r[2])}</h3><p class="mute small">${t("leakRow", g.n, Math.round(g.ok / g.n * 100) + "%", g.lost.toFixed(2))}</p><p${rtl()}>${say(t("tip_" + w[0], w[1], g.n - g.ok))}</p><button class="go" data-i="${i}">${t("practise")}</button></li>`;
+      return `<li><h3>${t(r[0])}, ${fmtName(r[1])}: ${pos(r[1], r[3])}, ${spotName(r[0], r[2])}</h3><p class="mute small"${rtl()}>${say(t("leakRow", g.n, Math.round(g.ok / g.n * 100) + "%", g.lost.toFixed(2)))}</p><p${rtl()}>${say(t("tip_" + w[0], w[1], g.n - g.ok))}</p><button class="go" data-i="${i}">${t("practise")}</button></li>`;
     }).join("")}</ol>` : `<p${rtl()}>${say(t("leakNone"))}</p>`}</section>
     <section class="sheet"><h2>${t("slipT")}</h2><p class="mute small"${rtl()}>${say(t("slipP"))}</p><table class="evs"><tbody>${slips.map(([k, rows]) => `<tr><td>${t("slip_" + k)}</td><td><div class="meter"><i style="width:${rows.length / bad * 100}%;background:var(--raise)"></i></div></td><td class="n">${rows.length}</td><td class="n">${sg(-sum(rows, r => r[6]))}bb</td></tr>`).join("")}</tbody></table>
       ${table(t("byType"), groups(log, r => r[0]), r => t(r[0]))}${table(t("byPos"), groups(log, r => r[1] + "," + r[3]), r => `${pos(r[1], r[3])}, ${fmtName(r[1])}`)}</section></div>`;
-  $("#main .leaks")?.addEventListener("click", e => { const i = e.target.dataset.i; if (i === undefined) return; const [fam, n, spot, seat] = spots[i].rows[0]; Object.assign(F, { fam, n, focus: { spot, seat } }); store.set("filter", F); cur = null; view = "drill"; render(); });
+  $("#main .leaks")?.addEventListener("click", e => { const i = e.target.dataset.i; if (i === undefined) return; const [fam, n, spot, seat] = spots[i].rows[0]; Object.assign(F, { fam, n, spot, seat, S: "all", A: "all" }); startSession(); });
   $("#wipe").onclick = () => { if (confirm(t("wipeAsk"))) { log = []; store.set("log", log); statsView(); } };
 }
