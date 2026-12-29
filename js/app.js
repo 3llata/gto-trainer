@@ -1,9 +1,9 @@
-/* Views: drill, charts, live CFR, guide */
+/* Views: drill, charts, live CFR, guide (the leak view is in stats.js) */
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem("gto." + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("gto." + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const COLOR = { fold: "var(--fold)", check: "var(--check)", call: "var(--call)", raise: "var(--raise)", bet: "var(--raise)", allin: "var(--allin)" };
-const FMTS = [[2, () => t("hu")], [6, () => "6-max"], [9, () => "9-max"]];
+const FMTS = [[2, () => t("hu")], [3, () => "3-max"], [6, () => "6-max"], [9, () => "9-max"]];
 
 L = store.get("lang", 0);
 let view = "drill";
@@ -18,7 +18,7 @@ const stacks = n => PF.stacks.filter(S => PF.sol[`${n}_${S}_0`]);
 
 function shell() {
   document.documentElement.lang = ["en", "fr", "en"][L];   // in Darija mode only the explanations change language
-  $("#nav").innerHTML = ["drill", "charts", "live", "guide"].map(v => `<button data-v="${v}" aria-pressed="${v === view}">${t(v)}</button>`).join("");
+  $("#nav").innerHTML = ["drill", "stats", "charts", "live", "guide"].map(v => `<button data-v="${v}" aria-pressed="${v === view}">${t(v)}</button>`).join("");
   $("#lang").innerHTML = LANG_NAMES.map((n, i) => `<button data-l="${i}" aria-pressed="${i === L}">${n}</button>`).join("");
   $("#foot").textContent = t("foot");
   const dark = isDark(), b = $("#theme"); b.ariaLabel = b.title = t(dark ? "toLight" : "toDark");
@@ -30,7 +30,7 @@ $("#nav").onclick = e => { const v = e.target.dataset.v; if (v) { view = v; rend
 $("#lang").onclick = e => { const l = e.target.dataset.l; if (l !== undefined) { L = +l; store.set("lang", L); render(); } };
 function render() {
   live.playing = false; shell();
-  ({ drill: drillView, charts: chartsView, live: liveView, guide: () => { $("#main").innerHTML = `<div class="sheet prose"${rtl()}>${bidi(GUIDE[L])}</div>`; } })[view]();
+  ({ drill: drillView, stats: statsView, charts: chartsView, live: liveView, guide: () => { $("#main").innerHTML = `<div class="sheet prose"${rtl()}>${bidi(GUIDE[L])}</div>`; } })[view]();
 }
 
 /* ---------- shared pieces ---------- */
@@ -83,11 +83,13 @@ function tableHtml(seats, hero, mid, cards, board) {
 
 /* ---------- drill ---------- */
 function drillView() {
-  const fams = ["pf", "cash", "mtt", "turn", "river"].map(k => [k, t(k)]);
+  const fams = FAMS.filter(k => F.n === "all" || famOk(k, F.n)).map(k => [k, t(k)]), fo = F.focus;
   $("#main").innerHTML = `<div class="top"><div class="bar">${field("fam", t("family"), [...fams, ["all", t("all")]], F.fam)}${field("n", t("format"), [...FMTS.map(([n, f]) => [n, f()]), ["all", t("all")]], F.n)}</div>
-    <div class="score" id="score"></div></div><div class="cols solo" id="cols"><section class="stage" id="q"></section><section id="a" aria-live="polite"></section></div>`;
-  $("#fam").onchange = e => { F.fam = e.target.value; store.set("filter", F); newHand(); };
-  $("#n").onchange = e => { F.n = e.target.value === "all" ? "all" : +e.target.value; store.set("filter", F); newHand(); };
+    <div class="score" id="score"></div></div>${fo ? `<p class="focus">${t("focus")} <b>${pos(F.n, fo.seat)}, ${spotName(F.fam, fo.spot)}</b><button id="unfocus">${t("unfocus")}</button></p>` : ""}<div class="cols solo" id="cols"><section class="stage" id="q"></section><section id="a" aria-live="polite"></section></div>`;
+  const change = id => { delete F.focus; store.set("filter", F); cur = null; drillView(); $("#" + id).focus(); };
+  $("#fam").onchange = e => { F.fam = e.target.value; change("fam"); };
+  $("#n").onchange = e => { F.n = e.target.value === "all" ? "all" : +e.target.value; if (F.n !== "all" && F.fam !== "all" && !famOk(F.fam, F.n)) F.fam = F.fam === "mtt" ? "spin" : "mtt"; change("n"); };   // 40bb tournaments have no 3-max, Spin & Go has no 6-max or 9-max
+  if (fo) $("#unfocus").onclick = () => change("fam");
   score(); if (cur && cur.ready) showHand(); else newHand();
 }
 function score() {
@@ -97,14 +99,15 @@ function score() {
 function deal(cls, dead = []) { return pick(HANDS[cls].filter(([a, b]) => !dead.includes(a) && !dead.includes(b))); }
 
 function newHand() {
-  const id = ++job, fam = F.fam === "all" ? pick(["pf", "cash", "mtt", "turn", "river"]) : F.fam, n = F.n === "all" ? pick([2, 6, 9]) : F.n;
+  const id = ++job, fo = F.focus, fam = F.fam === "all" ? pick(FAMS.filter(k => F.n === "all" || famOk(k, F.n))) : F.fam, n = F.n === "all" ? pick([2, 3, 6, 9].filter(k => famOk(fam, k))) : F.n;
   cur = null; if (narrow() && scrollY > 300) scrollTo(0, 0);
   if (fam === "turn") return turnHand(F.n === "all" ? ([turnNow, turnNext].find(usable) || { n }).n : n, id);
   if (fam === "river") return riverHand(n, id);
+  if (fam === "flop") return flopHand(n, id);
   // now and then bring back a hand that was answered wrong
   const old = missed.filter(m => m.s.fam === fam && m.s.n === n);
-  if (old.length && Math.random() < .2) { const m = pick(old); return start(m.s, m.h); }
-  const A = fam === "pf" ? pick([0, 1]) : fam === "mtt" ? 1 : 0, S = fam === "pf" ? pick(stacks(n)) : preS(fam), list = spotList(fam, n, S, A);
+  if (old.length && !fo && Math.random() < .2) { const m = pick(old); return start(m.s, m.h); }
+  const A = fam === "pf" ? pick([0, 1]) : preA(fam), S = fam === "pf" ? pick(stacks(n)) : preS(fam), every = spotList(fam, n, S, A), list = fo ? every.filter(s => s.type === fo.spot && heroOf(s) === fo.seat) : every;
   for (let tries = 0; tries < 400; tries++) {
     const type = pick([...new Set(list.map(s => s.type))]), s = pick(list.filter(x => x.type === type));
     let h; for (let k = 0, r = Math.random() * 1326; k < 169; k++) { r -= COMB[k]; if (r < 0) { h = k; break; } }
@@ -118,7 +121,7 @@ function newHand() {
 function start(s, h) { cur = { s, h, cards: deal(h), res: evalSpot(s, h), ready: true }; showHand(); }
 
 function seatsFor(s) {
-  const hero = heroOf(s), v = hero === s.i ? s.j : s.i, S = s.S, A = s.fam === "mtt" ? 1 : s.A || 0, p = s.fam === "pf" || s.type === "open" ? null : preData(s).pair[`${s.i}-${s.j}`];
+  const hero = heroOf(s), v = hero === s.i ? s.j : s.i, S = s.S, A = s.fam === "pf" ? s.A : preA(s.fam), p = s.fam === "pf" || s.type === "open" ? null : preData(s).pair[`${s.i}-${s.j}`];
   const bets = {}; bets[s.n - 2] = .5; bets[s.n - 1] = 1;
   if (s.type === "call") bets[s.i] = S; else if (p) { bets[s.i] = s.type === "vj" || s.type === "v4" ? p.f : p.o; if (s.type === "v3" || s.type === "v4") bets[s.j] = p.t; if (s.type === "vj") bets[s.j] = p.L; }
   const live = k => k === hero || k === v || (s.type === "open" ? k > s.i : k > s.j && (s.type === "call" || s.type === "vo"));
@@ -135,7 +138,7 @@ function situation(s) {
 function showHand() {
   if (cur.river) return showRiver();
   const { s, cards, res } = cur, tb = seatsFor(s);
-  const mid = `<div class="pot">${t("pot")} ${nb(tb.pot)}bb</div><div>${s.S}bb${tb.pot && (s.A || s.fam === "mtt") ? " · " + t("bbante") : ""}</div>`;
+  const mid = `<div class="pot">${t("pot")} ${nb(tb.pot)}bb</div><div>${s.S}bb${tb.pot && s.A ? " · " + t("bbante") : ""}</div>`;
   ask(tableHtml(tb.seats, tb.hero, mid, cards), situation(s), pos(s.n, tb.hero), res.actions);
   if (cur.chosen === undefined) waiting(); else reveal();
 }
@@ -150,7 +153,7 @@ $("#main").addEventListener("click", e => { if (e.target.closest(".next")) newHa
 function waiting() { solo(true); $("#a").innerHTML = `<p class="small"${rtl()}>${say(t("waitText"))}</p>`; }
 function answer(k) {
   if (!cur || !cur.ready || cur.chosen !== undefined || !cur.res.actions[k]) return;
-  cur.chosen = k; const g = grade(cur.res.actions, k, cur.river ? cur.rv.pot : 0);
+  cur.chosen = k; const g = grade(cur.res.actions, k, cur.river ? cur.rv.pot : 0); record(k, g);
   stats.n++; stats.ok += g.ok ? 1 : 0; stats.lost += g.loss; store.set("stats", stats);
   if (!cur.river) {
     const same = m => JSON.stringify(m) === JSON.stringify({ s: cur.s, h: cur.h });
@@ -161,20 +164,20 @@ function answer(k) {
 }
 function reveal() {
   const { res, chosen } = cur, g = grade(res.actions, chosen, cur.river ? cur.rv.pot : 0), rel = res.actions[0].id === "check" ? "relCheck" : "relFold";
-  const why = cur.river ? (cur.rv.street === "turn" ? whyTurn : whyRiver)(cur.rv, cur.x, cur.k, res, chosen) : whyPreflop(cur.s, cur.h, res, chosen);
-  const [, regret] = why.shift(); solo(false);
+  const why = cur.river ? (cur.rv.street ? whyTurn : whyRiver)(cur.rv, cur.x, cur.k, res, chosen) : whyPreflop(cur.s, cur.h, res, chosen);
+  const [, regret] = why.shift(); solo(false); if (cur.river) why.push(whyRange(cur.rv, cur.x));
   $("#a").innerHTML = `<div class="verdict ${g.ok ? "good" : g.kind === "small" ? "warn" : "bad"}"><strong>${t(g.kind)}${g.ok ? "" : `: ${sg(-g.loss)}bb`}</strong><p${rtl()}>${say(regret)}</p></div>${evTable(res.actions, chosen, rel)}${whyHtml(why)}
-    ${cur.river ? `<h2 style="margin-top:20px">${t("conv")}</h2><p class="mute small">${t("expl")}</p>${lineSvg([{ pts: cur.hist, color: "var(--accent)" }], Math.max(...cur.hist.map(p => p[1])), v => v.toFixed(1), t("expl"))}` : `<div style="margin-top:18px">${gridHtml(stratGrid(cur.s), cur.h)}</div>${legend(res.actions.map(a => [a.id, actName(a)]))}`}
+    ${cur.rv?.gap !== undefined ? `<p class="mute small" style="margin-top:18px">${t("flopGap", (cur.rv.gap * 100).toFixed(2) + "%", cur.rv.t)}</p>` : cur.river ? `<h2 style="margin-top:20px">${t("conv")}</h2><p class="mute small">${t("expl")}</p>${lineSvg([{ pts: cur.hist, color: "var(--accent)" }], Math.max(...cur.hist.map(p => p[1])), v => v.toFixed(1), t("expl"))}` : `<div style="margin-top:18px">${gridHtml(stratGrid(cur.s), cur.h)}</div>${legend(res.actions.map(a => [a.id, actName(a)]))}`}
     ${NEXT()}`;
   $("#q").insertAdjacentHTML("beforeend", NEXT());
   const g2 = $("#a .grid"); if (g2) g2.onclick = e => { const h = e.target.dataset.h; if (h !== undefined) { Object.assign(C, cur.s, { key: keyOf(cur.s), hand: +h }); view = "charts"; render(); } };
 }
 
-/* ---------- turn and river ---------- */
+/* ---------- flop, turn and river ---------- */
 let solved = null, turnNow = null, turnNext = null;
 /* a cash pot against the big blind, with ranges from the preflop model; `cards` = board size */
 function postflopSpot(n, cards) {
-  const d = PRE[n].cash, last = n - 1, i = n === 2 ? 0 : pick([n - 5, n - 4, n - 3, n - 3, n - 2]), p = d.pair[`${i}-${last}`], o = d.open[i].s[1], three = Math.random() < .3;
+  const d = PRE[n].cash, last = n - 1, i = n === 2 ? 0 : pick([n - 5, n - 4, n - 3, n - 3, n - 2].filter(k => k >= 0)), p = d.pair[`${i}-${last}`], o = d.open[i].s[1], three = Math.random() < .3;
   const opener = three ? o.map((x, h) => x * p.v3.s[1][h] / 1e4) : frac(o), bb = frac(p.vo.s[three ? 2 : 1]), put = three ? p.t : p.o;
   const deck = Array.from({ length: 52 }, (_, c) => c); for (let k = 0; k < cards; k++) { const j = k + Math.floor(Math.random() * (52 - k)); [deck[k], deck[j]] = [deck[j], deck[k]]; }
   return { info: { n, i, three, used: 0, hist: [], seat: p.ip ? [last, i] : [i, last] }, args: [deck.slice(0, cards), p.ip ? [bb, opener] : [opener, bb], 2 * put + p.dead, 100 - put] };
@@ -212,6 +215,20 @@ function turnHand(n, id) {
   };
   S.on();
 }
+/* flops are solved in advance: pick a stored board, and fetch the next one while this one is played */
+let flopNow = null, flopNext = null, flopSeen = [];
+function getFlop(n) {
+  const ids = FLOPS.filter(x => +x[0] === n), fresh = ids.filter(x => !flopSeen.includes(x)), id = pick(fresh.length ? fresh : ids);
+  flopSeen = [...flopSeen, id].slice(-Math.floor(FLOPS.length / 2));
+  return { n, wait: loadFlop(id).then(d => { const last = n - 1; return { n, i: d.i, three: d.three, used: 0, seat: d.ip ? [last, d.i] : [d.i, last], rv: new FlopSpot(d) }; }) };
+}
+function flopHand(n, id) {
+  if (flopNow && flopNow.n === n && flopNow.used < 4) return askRiver(flopNow);
+  const next = flopNext && flopNext.n === n ? flopNext : getFlop(n); flopNext = null;
+  const slow = setTimeout(() => { if (id === job && view === "drill") { solo(true); $("#q").innerHTML = tableHtml([], 0, "", [], true); $("#a").innerHTML = `<p>${t("loading")}</p>`; } }, 150);
+  next.wait.then(S => { clearTimeout(slow); if (id !== job || view !== "drill") return; flopNow = S; askRiver(S); flopNext = getFlop(n); flopNext.wait.catch(() => { flopNext = null; }); })
+    .catch(err => { clearTimeout(slow); if (id === job && view === "drill") failed(err); });
+}
 function riverHand(n, id) {
   if (solved && solved.n === n && solved.used < 4) return askRiver(solved);
   const { info, args } = postflopSpot(n, 5), board = args[0], rv = new River(...args), S = { ...info, rv };
@@ -234,7 +251,11 @@ function pathTo(rv, x) {
 function askRiver(S) {
   const rv = S.rv; S.used++;
   // nodes the opponent really reaches, then a hand hero really holds there
-  const nodes = rv.nodes.filter(x => { const w = rv.reach(x); return w.reduce((a, b) => a + b, 0) / rv.w0[x.p].reduce((a, b) => a + b, 0) * x.opp.reduce((a, b) => a + b, 0) / rv.w0[1 - x.p].reduce((a, b) => a + b, 0) > (rv.street === "turn" ? .03 : .01); });
+  const nodes = rv.nodes.filter(x => { const w = rv.reach(x); return w.reduce((a, b) => a + b, 0) / rv.w0[x.p].reduce((a, b) => a + b, 0) * x.opp.reduce((a, b) => a + b, 0) / rv.w0[1 - x.p].reduce((a, b) => a + b, 0) > (rv.street ? .03 : .01); }), fo = F.focus;
+  if (fo && isPost(F.fam)) {                    // practising one kind of decision
+    const kind = x => x.acts[0].id === "check" ? "first" : rv.nodes.some(y => y.p === x.p && y.kids?.some((z, a) => z.kids?.includes(x) && ["bet", "raise", "allin"].includes(y.acts[a].id))) ? "raise" : "bet";
+    const only = (rv.street === "flop" ? rv.nodes : nodes).filter(x => kind(x) === fo.spot && S.seat[x.p] === fo.seat); if (only.length) nodes.splice(0, nodes.length, ...only);
+  }
   let best = null;
   for (let q = 0; q < 60; q++) {
     const x = pick(nodes), w = rv.reach(x); let r = Math.random() * w.reduce((a, b) => a + b, 0), k = 0; while (k < w.length - 1 && (r -= w[k]) > 0) k++;
@@ -250,7 +271,7 @@ function showRiver() {
   const { rv, x, S, path, cards, res } = cur, hero = S.seat[x.p], vil = S.seat[1 - x.p], n = S.n, V = pos(n, vil), bets = {};
   for (const z of path) if (z.a.size) bets[S.seat[z.p]] = z.a.size;
   const lastV = path.filter(z => z.p !== x.p).pop(), own = path.filter(z => z.p === x.p && z.a.size).length;
-  const turn = rv.street === "turn", line = t(S.three ? "r_3b" : "r_srp", pos(n, S.i), pos(n, n - 1)) + " " + t(turn ? "t_line" : "r_line") + " " + (!lastV ? t(turn ? "t_first" : "r_first") : !lastV.a.size ? t("r_checked", V) : t(own ? "r_raise" : "r_bet", V, nb(lastV.a.size)));
+  const st = { flop: "f", turn: "t" }[rv.street] || "r", line = [t(S.three ? "r_3b" : "r_srp", pos(n, S.i), pos(n, n - 1)), st === "f" ? "" : t(st + "_line")].join(" ") + " " + (!lastV ? t(st + "_first") : !lastV.a.size ? t("r_checked", V) : t(own ? "r_raise" : "r_bet", V, nb(lastV.a.size)));
   const seats = Array.from({ length: n }, (_, k) => { const on = k === hero || k === vil; return { name: pos(n, k), bet: bets[k], stack: on ? nb(rv.stack - (bets[k] || 0)) + "bb" : "", cls: (on ? "" : "out ") + (k === hero ? "hero " : "") + (k === vil && bets[k] ? "act" : "") }; });
   ask(tableHtml(seats, hero, `${cardsHtml(rv.board)}<div class="pot">${t("pot")} ${nb(rv.pot + Object.values(bets).reduce((a, b) => a + b, 0))}bb</div>`, cards, true), line, pos(n, hero), res.actions);
   if (cur.chosen === undefined) waiting(); else reveal();
@@ -259,14 +280,15 @@ function showRiver() {
 /* ---------- charts ---------- */
 const keyOf = s => s.type === "open" ? String(s.i) : `${s.i}-${s.j}`;
 function chartsView() {
-  if (C.fam !== "pf") { C.S = preS(C.fam); C.A = C.fam === "mtt" ? 1 : 0; } else if (!stacks(C.n).includes(C.S)) C.S = 10;
+  if (!famOk(C.fam, C.n)) C.fam = C.fam === "mtt" ? "spin" : "mtt";
+  if (C.fam !== "pf") { C.S = preS(C.fam); C.A = preA(C.fam); } else if (!stacks(C.n).includes(C.S)) C.S = 10;
   const list = spotList(C.fam, C.n, C.S, C.A), types = [...new Set(list.map(s => s.type))]; if (!types.includes(C.type)) C.type = "open";
   const same = list.filter(s => s.type === C.type), s = same.find(x => keyOf(x) === C.key) || same[same.length - 1]; C.key = keyOf(s);
   const name = x => x.type === "open" ? pos(x.n, x.i) : `${pos(x.n, heroOf(x))} ${t("vs")} ${pos(x.n, heroOf(x) === x.i ? x.j : x.i)}`;
   const g = stratGrid(s), h = C.hand; let w = 0, pl = 0;
   g.forEach((x, k) => { if (x) { const r = COMB[k] * (s.fam === "pf" ? 1 : preReach(s, k)); w += r; pl += r * (1 - x[0][1]); } });
   const res = g[h] ? evalSpot(s, h) : null, acts = res ? res.actions : evalSpot(s, g.findIndex(x => x)).actions;
-  $("#main").innerHTML = `<div class="bar">${field("fam", t("family"), ["pf", "cash", "mtt"].map(k => [k, t(k)]), C.fam)}${field("n", t("format"), FMTS.map(([n, f]) => [n, f()]), C.n)}
+  $("#main").innerHTML = `<div class="bar">${field("fam", t("family"), ["pf", "spin", "cash", "mtt"].filter(k => famOk(k, C.n)).map(k => [k, t(k)]), C.fam)}${field("n", t("format"), FMTS.map(([n, f]) => [n, f()]), C.n)}
     ${C.fam === "pf" ? field("S", t("stack"), stacks(C.n).map(x => [x, x + "bb"]), C.S) + field("A", t("ante"), [[0, t("noante")], [1, t("bbante")]], C.A) : ""}
     ${field("type", t("stage"), types.map(k => [k, k === "open" ? t("opens") : t("d_" + k)]), C.type)}${field("key", t("spot"), same.map(x => [keyOf(x), name(x)]), C.key)}</div>
     <div class="cols"><section class="sheet">${gridHtml(g, h)}${legend(acts.map(a => [a.id, actName(a)]))}<p class="mute small" style="margin:10px 0 0">${t("plays", pc(pl / w))}</p></section>
@@ -332,4 +354,3 @@ document.addEventListener("keydown", e => {
   if (/^[1-4]$/.test(e.key)) answer(+e.key - 1);
   else if (e.key === " " && cur.chosen !== undefined) { e.preventDefault(); newHand(); }
 });
-render();

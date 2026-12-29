@@ -5,6 +5,7 @@ flop, the pot is split by all-in equity adjusted for position, playability and h
 (realize()). Those adjustments are hand-tuned constants, so results are an approximation of
 GTO ranges, not solver-exact ones. Also: no limps, one size per raise, no multiway pots.
 Writes ../data/preflop_<players>.js.
+Usage: python preflop.py [iterations] [players ...]
 """
 import json, sys
 from multiprocessing import Pool
@@ -13,7 +14,9 @@ from equity import CLS, FREQ, R
 from pushfold import E, W, Wa, POS
 
 GAMES = {"cash": dict(S=100., A=0, open=2.5, sb=3., ip3=3.0, oop3=4.2, four=2.3, rake=.05, cap=2.0, pos=.055, skill=.2, sq=.01, lost=.4),
-         "mtt":  dict(S=40., A=1, open=2.2, sb=3., ip3=3.0, oop3=3.8, four=0, rake=0, cap=0, pos=.08, skill=.35, sq=.035, lost=.5)}
+         "mtt":  dict(S=40., A=1, open=2.2, sb=3., ip3=3.0, oop3=3.8, four=0, rake=0, cap=0, pos=.08, skill=.35, sq=.035, lost=.5),
+         "spin": dict(S=25., A=0, open=2., sb=2.5, ip3=3.0, oop3=3.5, four=0, rake=0, cap=0, pos=.08, skill=.35, sq=.035, lost=.5)}
+PLAYERS = {"cash": [2, 3, 6, 9], "mtt": [2, 6, 9], "spin": [2, 3]}   # spin: three-handed Spin & Go and its heads-up end
 FLOOR, PAIRS = .9, .15
 # pos: value of position. skill: how much strong hands gain over raw equity. sq: pot share a cold caller loses per player left behind (squeezes).
 # lost: part of the dead blinds that goes to a blind who also calls, when a non-BB player cold calls.
@@ -143,9 +146,10 @@ def solve(a):
 
 if __name__ == "__main__":
     iters = int(sys.argv[1]) if len(sys.argv) > 1 else 5000
-    out = {n: {} for n in POS}
+    only = [int(x) for x in sys.argv[2:]] or list(POS)
+    out = {n: {} for n in only}
     with Pool(6) as pool:
-        for (n, game, _), r in pool.imap(solve, [(n, g, iters) for g in GAMES for n in POS]):
+        for (n, game, _), r in pool.imap(solve, [(n, g, iters) for g in GAMES for n in PLAYERS[g] if n in only]):
             out[n][game] = r
             f = lambda k, a: "/".join(f"{FREQ @ np.array(x):.0f}" for x in r["pair"][k]["vo"]["s"][1:])
             print(n, game, "gap", r["gap"], "open:", " ".join(f"{POS[n][i]} {FREQ @ np.array(o['s'][1]):.0f}" for i, o in enumerate(r["open"])))
@@ -154,5 +158,5 @@ if __name__ == "__main__":
                 print("   vs", POS[n][i], "call/3bet:", " ".join(f"{POS[n][j]} {f(f'{i}-{j}', 0)}" for j in range(i + 1, n)),
                       "| vs3bet BB f/c/4:", "/".join(f"{(FREQ*np.array(r['open'][i]['s'][1])/100) @ np.array(x) / (FREQ @ np.array(r['open'][i]['s'][1])/100):.0f}" for x in r["pair"][f"{i}-{b}"]["v3"]["s"]))
     for n in out:
-        with open(f"../data/preflop_{n}.js", "w") as f:
+        with open(f"../data/preflop_{n}.js", "w", newline="\n") as f:
             f.write(f"(window.PRE=window.PRE||{{}})[{n}]=" + json.dumps(out[n], separators=(",", ":")) + ";\n")

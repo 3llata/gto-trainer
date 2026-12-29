@@ -58,7 +58,8 @@ function pfEval(s, h) {
 
 /* ---------- deep-stack preflop model ---------- */
 const preData = s => PRE[s.n][s.fam];
-const preS = fam => fam === "cash" ? 100 : 40;
+const GAMES = { cash: { S: 100, A: 0 }, mtt: { S: 40, A: 1 }, spin: { S: 25, A: 0 } }, preS = fam => GAMES[fam].S, preA = fam => GAMES[fam].A;
+const FAMS = ["pf", "spin", "cash", "mtt", "flop", "turn", "river"], famOk = (fam, n) => fam === "spin" ? n < 4 : fam === "mtt" ? n !== 3 : true;
 function preActs(s) {
   const d = preData(s);
   if (s.type === "open") return [{ id: "fold" }, { id: "raise", size: d.open[s.i].size }];
@@ -90,7 +91,7 @@ function preEval(s, h) {
   if (s.type === "open") {
     let nobody = 1;
     for (let j = s.i + 1; j < s.n; j++) nobody *= versus(h, frac(d.pair[`${s.i}-${j}`].vo.s[0])).p;
-    info.nobody = nobody; info.dead = 1.5 + (s.fam === "mtt" ? 1 : 0);
+    info.nobody = nobody; info.dead = 1.5 + preA(s.fam);
   } else {
     const p = d.pair[`${s.i}-${s.j}`], vr = preVillain(s), v = versus(h, vr);
     const mine = { vo: p.cj && s.j === s.n - 1 ? 1 : p.cj, v3: p.o, v4: p.t, vj: p.f }[s.type], size = { vo: p.o, v3: p.t, v4: p.f, vj: p.L }[s.type];

@@ -52,15 +52,15 @@ function whyRiver(rv, x, k, res, chosen) {
 function whyTurn(rv, x, k, res, chosen) {
   const { actions, info } = res, out = [], hand = rv.R[x.p][k], d = rv.draws(x, k), outs = d.straight + d.flush;
   out.push([t("made"), t("t_made", T.cats[L][catOf(hand.r)], pc(info.win), pc(info.eq))]);
-  if (outs) out.push([t("draw"), t("drawTxt", d.flush, d.straight, pc(outs / 46))]);
+  const flop = rv.street === "flop"; if (outs) out.push([t("draw"), t("drawTxt", d.flush, d.straight, pc(outs / (flop ? 47 : 46)), flop)]);
   const facing = actions[0].id === "fold", call = actions.find(a => a.id === "call");
   if (facing) {
     const inv = x.invested || 0, final = rv.pot + 2 * call.size, need = (call.size - inv) / final, last = call.size >= rv.stack;
     out.push([t("x_odds"), t("odds", nb(call.size - inv), nb(final), pc(need))]);
     // before the river, calling is worth more or less than raw equity says
-    const why = last ? verdictOdds(call.ev, info.eq, need) : Math.abs(call.ev) < .02 * rv.pot / 5 ? t("t_even", pc(info.eq), pc(need))
-      : call.ev > 0 ? (info.eq >= need ? t("enough", pc(info.eq), pc(need)) : t(outs ? "t_implied" : "t_realise", pc(info.eq), pc(need)))
-      : info.eq >= need ? t("t_short", pc(info.eq), pc(need)) : t("short", pc(info.eq), pc(need));
+    const why = last ? verdictOdds(call.ev, info.eq, need) : Math.abs(call.ev) < .02 * rv.pot / 5 ? t("t_even", pc(info.eq), pc(need), flop)
+      : call.ev > 0 ? (info.eq >= need ? t("enough", pc(info.eq), pc(need)) : t(outs ? "t_implied" : "t_realise", pc(info.eq), pc(need), flop))
+      : info.eq >= need ? t("t_short", pc(info.eq), pc(need), flop) : t("short", pc(info.eq), pc(need));
     out.push([t("x_eq"), why]);
   }
   const bets = actions.filter(a => a.folds !== undefined);
@@ -70,6 +70,11 @@ function whyTurn(rv, x, k, res, chosen) {
     out.push([t("role"), t(best.eqCalled > .5 ? (good ? "t_value" : "t_trap") : outs >= 4 ? (good ? "t_semi" : "t_drawCheck") : info.eq > .4 ? (good ? "t_protect" : "t_show") : good ? "t_bluff" : "t_give")]);
   }
   return finishWhy(out, actions, chosen, rv.pot);
+}
+/* what the whole range does at this decision */
+function whyRange(rv, x) {
+  const w = rv.reach(x), s = rv.strat(x, true), all = w.reduce((a, b) => a + b, 0) || 1;
+  return [t("x_range"), t("rangeTxt", x.acts.map((a, i) => `${actName(a)} (${pc(w.reduce((z, v, k) => z + v * s[k * x.m + i], 0) / all)})`).join(", "))];
 }
 function finishWhy(out, actions, chosen, pot) {
   const g = grade(actions, chosen === undefined ? actions.reduce((b, a, i) => a.f > actions[b].f ? i : b, 0) : chosen, pot);

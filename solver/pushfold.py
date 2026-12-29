@@ -1,20 +1,21 @@
-"""Push/fold (chip EV) for 2, 6 and 9 players, solved with CFR+.
+"""Push/fold (chip EV) for 2, 3, 6 and 9 players, solved with CFR+.
 
 First player in pushes or folds; each player behind calls or folds. Equal stacks S (bb).
 SB posts 0.5, BB posts 1 plus the BB ante A. The ante is dead money: it is not part of
 BB's live bet, so a pusher can only win or lose S-A against BB.
-Below 8bb several players often call, so 6-max and 9-max start at 8bb.
-Approximation for 6-max / 9-max: once someone calls, players behind fold.
+Below 8bb several players often call, so 3-max, 6-max and 9-max start at 8bb.
+Approximation with 3 players or more: once someone calls, players behind fold.
 Writes ../data/pushfold.js with strategies and the measured distance from equilibrium.
+Usage: python pushfold.py [players ...]   with a list, the other formats in the file are kept.
 """
-import json
+import json, sys
 from multiprocessing import Pool
 import numpy as np
 from equity import CLS, FREQ
 
 d = np.load("equity.npz"); E, W = d["E"], d["W"]
 Wa = W.sum(1); WE = W * E
-POS = {2: ["SB", "BB"], 6: ["UTG", "HJ", "CO", "BTN", "SB", "BB"],
+POS = {2: ["SB", "BB"], 3: ["BTN", "SB", "BB"], 6: ["UTG", "HJ", "CO", "BTN", "SB", "BB"],
        9: ["UTG", "UTG1", "UTG2", "LJ", "HJ", "CO", "BTN", "SB", "BB"]}
 STACKS, ANTES = [3, 5, 8, 10, 12, 15, 20], [0, 1]
 
@@ -82,14 +83,16 @@ def job(a):
                "gap": round(gap, 5)}, P, Q
 
 if __name__ == "__main__":
-    out = {"pos": POS, "stacks": STACKS, "antes": ANTES, "cls": CLS, "sol": {}}
+    only = [int(x) for x in sys.argv[1:]] or list(POS)
+    old = json.loads(open("../data/pushfold.js").read()[10:-2])["sol"] if len(only) < len(POS) else {}
+    out = {"pos": POS, "stacks": STACKS, "antes": ANTES, "cls": CLS, "sol": {k: v for k, v in old.items() if int(k.split("_")[0]) not in only}}
     with Pool(20) as pool:
-        for (n, S, A), r, P, Q in pool.imap(job, [(n, S, A) for n in POS for A in ANTES for S in STACKS if n == 2 or S >= 8], chunksize=1):
+        for (n, S, A), r, P, Q in pool.imap(job, [(n, S, A) for n in only for A in ANTES for S in STACKS if n == 2 or S >= 8], chunksize=1):
             out["sol"][f"{n}_{S}_{A}"] = r
             print(f"{n}-max {S:>2}bb ante{A} gap={r['gap']:.5f} open:", " ".join(f"{POS[n][i]} {FREQ@p*100:.1f}" for i, p in enumerate(P)),
                   "| BB vs SB", round(float(FREQ @ Q[n-2, n-1]) * 100, 1), flush=True)
     iu = [int(round(E[a, b] * 10000)) for a in range(169) for b in range(a, 169)]
-    with open("../data/pushfold.js", "w") as f:
+    with open("../data/pushfold.js", "w", newline="\n") as f:
         f.write("window.PF=" + json.dumps(out, separators=(",", ":")) + ";\n")
-    with open("../data/equity.js", "w") as f:
+    with open("../data/equity.js", "w", newline="\n") as f:
         f.write("window.EQ=" + json.dumps(iu, separators=(",", ":")) + ";\n")

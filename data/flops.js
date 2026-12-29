@@ -1,0 +1,1 @@
+window.FLOPS=["2a2JsJh2s","2a2Ks8h3s","2a2QsJh8h","2a3Qs7h4s","3a26s5h3h","3a2As8s3h","3a2Js7h3s","3a3Ks7h6h","6d3AsJh7s","6e2AsJh2h","6e2QsTh4d","6e3AsAhTd","9f2Qs7h4h","9f3AsKhJh","9f3Ks6h3d","9g2Qs6h2d"];

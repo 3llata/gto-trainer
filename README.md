@@ -1,8 +1,9 @@
 # GTO Trainer
 
-Site statique pour étudier le poker avec CFR : heads-up, 6-max et 9-max, en darija, français et anglais. En mode darija, l'interface reste en anglais et seules les explications sont en darija (écriture arabe, de droite à gauche).
+Site statique pour étudier le poker avec CFR : heads-up, 3-max, 6-max et 9-max, en darija, français et anglais. En mode darija, l'interface reste en anglais et seules les explications sont en darija (écriture arabe, de droite à gauche).
 
 - **Drill** : une situation, votre réponse, puis l'EV de chaque action et l'explication.
+- **Stats** : les leaks, c'est-à-dire les spots où l'on perd le plus d'EV, avec un bouton pour les travailler. L'historique reste dans le navigateur.
 - **Charts** : toutes les ranges, main par main.
 - **CFR live** : l'algorithme qui apprend le push/fold, itération par itération.
 
@@ -17,9 +18,13 @@ Pour publier, déposer le dossier tel quel sur GitHub Pages, Vercel ou Netlify. 
 pip install numpy eval7
 cd solver
 python equity.py 150000   # équités préflop 169x169
-python pushfold.py        # push/fold 2, 6 et 9 joueurs
-python preflop.py         # modèle préflop 100bb et 40bb
+python pushfold.py        # push/fold 2, 3, 6 et 9 joueurs (python pushfold.py 3 : un seul format)
+python preflop.py         # modèle préflop 100bb, 40bb et Spin & Go 25bb
+pip install numba
+python flop.py 40         # flops : 40 boards par format, en gardant ceux déjà résolus
 ```
+
+Le flop est trop lourd pour un navigateur (plusieurs Go de regrets). `flop.py` le résout sur l'ordinateur et écrit un petit fichier par board dans `data/flop/`, donc aucun serveur n'est nécessaire. Pour ajouter des boards, relancer avec un nombre plus grand.
 
 ## Design
 
@@ -27,8 +32,9 @@ Tout est dans `css/style.css` : les couleurs sont les variables en haut du fichi
 
 ## Limites
 
-- Push/fold 6-max et 9-max : un seul call possible, tapis égaux, pas d'ICM.
-- Préflop 100bb et 40bb : modèle approché. L'après-flop est estimé avec des constantes réglées à la main (`GAMES`, `playability` et `realize` dans `solver/preflop.py`).
+- Push/fold 3-max, 6-max et 9-max : un seul call possible, tapis égaux, pas d'ICM.
+- Préflop 100bb, 40bb et 25bb : modèle approché. L'après-flop est estimé avec des constantes réglées à la main (`GAMES`, `playability` et `realize` dans `solver/preflop.py`).
 - River : résolue en direct dans le navigateur (`js/river.js`), avec flop et turn supposés checkés.
 - Turn : résolue en direct avec toutes les rivers (`js/turn.js`, dans un Web Worker), avec flop supposé checké. Une seule taille de mise à la river (75 %).
-- Flop : non couvert.
+- Flop : résolu à l'avance (`solver/flop.py`) avec toutes les turns et rivers, à 0,25 % du pot du GTO de cet arbre. Tailles : 33 % et 75 % au flop, 75 % ensuite, relance 3x au flop et à la turn, pas de relance à la river, pas de rake après le flop.
+- Pas de stacks inégaux ni de limp.
