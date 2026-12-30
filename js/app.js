@@ -78,7 +78,7 @@ function tableHtml(seats, hero, mid, cards, board) {
     const a = Math.PI / 2 + (i - hero) * 2 * Math.PI / n, x = Math.cos(a), y = Math.sin(a), at = (r, q) => `left:${50 + r * x}%;top:${50 + q * y}%`;
     const me = i === hero, own = me ? `<div class="hold${cur && cur.chosen === undefined ? " deal" : ""}">${cardsHtml(cards)}</div>` : s.cls.includes("out") ? "" : `<div class="back"><i></i><i></i></div>`;
     const dealer = s.name === "BTN" || (n === 2 && s.name === "SB") ? ` <i class="btnd" title="Dealer">D</i>` : "";   // inside the plate, so it never covers cards or chips
-    return `<div class="seat ${s.cls}" style="${at(50, 50)}">${own}<b>${s.name}${dealer}</b>${s.stack}</div>` + (s.bet ? `<div class="chip${me ? left ? " mine left" : " mine" : ""}" style="${me ? `top:${n === 6 ? 63 : 79}%` : board && y < .3 && n > 2 ? `left:${Math.abs(x) < .5 ? 50 : 50 + 30 * x}%;top:${16 + 5 * y}%` : y > .3 ? n === 6 ? at(27, 2) : at(49, 15) : n === 6 ? at(40, 30) : at(33, 29)}">${nb(s.bet)}</div>` : "");
+    return `<div class="seat ${s.cls}" style="${at(50, 50)}">${own}<b>${s.name}${dealer}</b>${s.stack}</div>` + (s.bet ? `<div class="chip${me ? left ? " mine left" : " mine" : ""}" style="${me ? `top:${n === 6 ? 63 : 79}%;--up:${n > 6 ? 1 : 0}` : board && y < .3 && n > 2 ? `left:${Math.abs(x) < .5 ? 50 : 50 + 30 * x}%;top:${16 + 5 * y}%` : y > .3 ? n === 6 ? at(31, 10) : at(39, 17) : n === 6 ? at(40, 30) : at(33, 29)}">${chipStack(s.bet)}${nb(s.bet)}</div>` : "");
   }).join("")}</div>`;
 }
 
