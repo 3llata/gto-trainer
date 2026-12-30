@@ -46,7 +46,7 @@ const bidi = html => L ? html : html.replace(LATIN, m => {
   return `${a}<bdi dir="ltr"${m.length < 14 ? ` class="nb"` : ""}>${m}</bdi>${z}`;   // short terms and ranges such as AA-22 stay on one line
 });
 const say = s => bidi(esc(s));
-const cardHtml = c => `<span class="card ${SUITS[c & 3]}"><b>${RANKS[c >> 2].replace("T", "10")}</b><i>${"♠♥♦♣"[c & 3]}\uFE0E</i></span>`;
+const cardHtml = c => { const k = RANKS[c >> 2].replace("T", "10"), u = "♠♥♦♣"[c & 3] + "\uFE0E"; return `<span class="card ${SUITS[c & 3]}" data-k="${k}" data-u="${u}"><b>${k}</b><i>${u}</i></span>`; };
 const cardsHtml = cs => `<div class="cards">${cs.map(cardHtml).join("")}</div>`;
 function evTable(actions, chosen, note) {
   const top = Math.max(...actions.map(a => a.ev));
@@ -71,17 +71,6 @@ function lineSvg(series, yMax, yFmt, xLabel) {
     `<text x="${l}" y="${h - 8}">0</text><text x="${w - 10}" y="${h - 8}" text-anchor="end">${n} ${t("iter")}</text></svg>`;
 }
 
-/* poker table: seats = [{name, bet, cls}] with the hero and the hero's cards at the bottom */
-function tableHtml(seats, hero, mid, cards, board) {
-  const n = seats.length, busy = k => { const s = n && seats[(k + n) % n]; return s ? (s.bet ? 2 : 0) + !s.cls.includes("out") : 0; }, left = busy(hero + 1) < busy(hero - 1);   // hero's bet goes on the emptier side
-  return `<div class="table"><div class="mid${board ? " board" : ""}">${mid}</div>${seats.map((s, i) => {
-    const a = Math.PI / 2 + (i - hero) * 2 * Math.PI / n, x = Math.cos(a), y = Math.sin(a), at = (r, q) => `left:${50 + r * x}%;top:${50 + q * y}%`;
-    const me = i === hero, own = me ? `<div class="hold${cur && cur.chosen === undefined ? " deal" : ""}">${cardsHtml(cards)}</div>` : s.cls.includes("out") ? "" : `<div class="back"><i></i><i></i></div>`;
-    const dealer = s.name === "BTN" || (n === 2 && s.name === "SB") ? ` <i class="btnd" title="Dealer">D</i>` : "";   // inside the plate, so it never covers cards or chips
-    return `<div class="seat ${s.cls}" style="${at(50, 50)}">${own}<b>${s.name}${dealer}</b>${s.stack}</div>` + (s.bet ? `<div class="chip${me ? left ? " mine left" : " mine" : ""}" style="${me ? `top:${n === 6 ? 63 : 79}%;--up:${n > 6 ? 1 : 0}` : board && y < .3 && n > 2 ? `left:${Math.abs(x) < .5 ? 50 : 50 + 30 * x}%;top:${16 + 5 * y}%` : y > .3 ? n === 6 ? at(31, 10) : at(39, 17) : n === 6 ? at(40, 30) : at(33, 29)}">${chipStack(s.bet)}${nb(s.bet)}</div>` : "");
-  }).join("")}</div>`;
-}
-
 /* ---------- drill ---------- */
 /* settings of the start menu (menu.js). seat: hero's seat, S and A: push/fold stack and ante, diff: 0 easy, 1 normal, 2 hard, count: hands per session (0 = no limit), timer: seconds per decision */
 const seatsOf = (fam, n) => {
@@ -102,9 +91,11 @@ function fits(actions, fam, pot = 0) {
 }
 function drillView() {
   if (!session || session.over) { view = "menu"; return render(); }
-  $("#main").innerHTML = `<div class="top"><div class="setup"><b>${describe()}</b><button id="toMenu">${t("change")}</button></div><div class="score" id="score"></div></div>
+  $("#main").innerHTML = `<div class="top"><div class="setup"><b>${describe()}</b><button id="toMenu">${t("change")}</button><button id="deck" title="${t("cards")}" aria-label="${t("cards")}"></button></div><div class="score" id="score"></div></div>
     <div class="cols solo" id="cols"><section class="stage" id="q"></section><section id="a" aria-live="polite"></section></div>`;
   $("#toMenu").onclick = () => { view = "menu"; render(); };
+  const other = () => DECKS[(DECKS.indexOf(deck) + 1) % DECKS.length], show = () => { $("#deck").innerHTML = deckPreview(other()); };   // the button shows the deck you would switch to
+  $("#deck").onclick = () => { setDeck(other()); show(); }; show();
   score(); if (cur && cur.ready) showHand(); else newHand();
 }
 function score() {
@@ -154,7 +145,7 @@ function situation(s) {
 function showHand() {
   if (cur.river) return showRiver();
   const { s, cards, res } = cur, tb = seatsFor(s);
-  const mid = `<div class="pot">${t("pot")} ${nb(tb.pot)}bb</div><div>${s.S}bb${tb.pot && s.A ? " · " + t("bbante") : ""}</div>`;
+  const mid = potHtml(tb.pot, `${s.S}bb${s.A ? ", " + t("bbante") : ""}`);
   ask(tableHtml(tb.seats, tb.hero, mid, cards), situation(s), pos(s.n, tb.hero), res.actions);
   if (cur.chosen === undefined) waiting(); else reveal();
 }
@@ -203,7 +194,7 @@ const failed = err => { console.error(err); solo(true); $("#a").innerHTML = `<p$
 /* the board on an empty table, with progress towards the stopping point (gap in % of the pot) */
 function solving(board, it, e, goal, note = "") {
   solo(true); const done = Math.min(1, Math.max(.03, Math.log(30 / e) / Math.log(30 / goal)));
-  $("#q").innerHTML = tableHtml([], 0, cardsHtml(board), [], true); $("#a").innerHTML = `<div class="load"><i style="width:${Math.round(done * 100)}%"></i></div><p${rtl()}>${say(t("solving", it, e.toFixed(1) + "%"))}</p>${note && `<p class="small"${rtl()}>${say(note)}</p>`}`;
+  $("#q").innerHTML = tableHtml([], 0, boardHtml(board), [], true); $("#a").innerHTML = `<div class="load"><i style="width:${Math.round(done * 100)}%"></i></div><p${rtl()}>${say(t("solving", it, e.toFixed(1) + "%"))}</p>${note && `<p class="small"${rtl()}>${say(note)}</p>`}`;
 }
 /* turn boards take 10-20 seconds, so the next one is solved in the background while you answer this one */
 const usable = S => S && !S.err && S.used < 4;
@@ -290,7 +281,7 @@ function showRiver() {
   const lastV = path.filter(z => z.p !== x.p).pop(), own = path.filter(z => z.p === x.p && z.a.size).length;
   const st = { flop: "f", turn: "t" }[rv.street] || "r", line = [t(S.three ? "r_3b" : "r_srp", pos(n, S.i), pos(n, n - 1)), st === "f" ? "" : t(st + "_line")].join(" ") + " " + (!lastV ? t(st + "_first") : !lastV.a.size ? t("r_checked", V) : t(own ? "r_raise" : "r_bet", V, nb(lastV.a.size)));
   const seats = Array.from({ length: n }, (_, k) => { const on = k === hero || k === vil; return { name: pos(n, k), bet: bets[k], stack: on ? nb(rv.stack - (bets[k] || 0)) + "bb" : "", cls: (on ? "" : "out ") + (k === hero ? "hero " : "") + (k === vil && bets[k] ? "act" : "") }; });
-  ask(tableHtml(seats, hero, `${cardsHtml(rv.board)}<div class="pot">${t("pot")} ${nb(rv.pot + Object.values(bets).reduce((a, b) => a + b, 0))}bb</div>`, cards, true), line, pos(n, hero), res.actions);
+  ask(tableHtml(seats, hero, boardHtml(rv.board) + potHtml(rv.pot + Object.values(bets).reduce((a, b) => a + b, 0), "", true), cards, true), line, pos(n, hero), res.actions);
   if (cur.chosen === undefined) waiting(); else reveal();
 }
 

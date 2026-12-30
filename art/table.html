@@ -1,0 +1,33 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Table and chip renders</title>
+<!-- Draws the table and chip pictures used by the app (img/table-*.webp, img/chips-*.webp) with three.js. Run art/render.py; the app itself does not need this file. -->
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.169.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.169.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three'; import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const P=new URLSearchParams(location.search), what=P.get('w');
+let seed=7; const rnd=()=>(seed=(seed*48271)%2147483647)/2147483647;
+/* A, B: felt radii; cam: camera height and distance; at: point looked at; W, H: picture size */
+const LAY={wide:{A:7.7,B:4.5,cam:[9.8,13.2],at:.45,fov:33.6,W:1600,H:800},mid:{A:6.6,B:4.9,cam:[11.2,11.6],at:.45,fov:38,W:1300,H:910},tall:{A:4.6,B:5.2,cam:[14.2,9.4],at:.35,fov:42.5,W:900,H:1000}}, chips=what.startsWith('chips'), Y=chips?{A:7,B:4.5,cam:[9.8,13.2],at:0,fov:5.6,W:360,H:270}:LAY[what];
+const r=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true}); r.setSize(Y.W,Y.H); r.setClearColor(0,0); r.shadowMap.enabled=true; r.shadowMap.type=T.PCFSoftShadowMap; r.toneMapping=T.ACESFilmicToneMapping; r.toneMappingExposure=.92;
+const s=new T.Scene(); s.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture; s.environmentIntensity=.22;
+const cam=new T.PerspectiveCamera(Y.fov,Y.W/Y.H,.1,80); cam.position.set(0,...Y.cam); cam.lookAt(0,chips?.28:-.2,Y.at); cam.updateMatrixWorld();
+const M=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.7,...o}), add=(g,m,x=0,y=0,z=0)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;s.add(o);return o};
+const key=new T.SpotLight('#ffe2b0',620,40,.62,.75,1.7); key.position.set(0,15,-.5); key.castShadow=true; key.shadow.mapSize.set(4096,4096); key.shadow.radius=7; key.shadow.bias=-.0004; s.add(key,key.target);
+const L=(c,i,x,y,z)=>{const p=new T.PointLight(c,i,30,1.6);p.position.set(x,y,z);s.add(p)}; L('#ff9b52',60,-11,5,-6); L('#5fd0a0',26,11,4,-7); const f3=new T.DirectionalLight('#fff0dc',.55); f3.position.set(0,6,12); s.add(f3);
+const tex=(w,h,d)=>{const c=document.createElement('canvas');c.width=w;c.height=h;d(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=16;return t};
+if(!chips){
+ const {A,B}=Y, ell=(a,b)=>{const p=new T.Shape();p.absellipse(0,0,a,b,0,Math.PI*2);return p}, flat=(shape,h,m,y)=>{const o=add(new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:180}),m);o.rotation.x=-Math.PI/2;o.position.y=y;return o}, ring=(a,b,c,d)=>{const p=ell(a,b);p.holes.push(ell(c,d));return p};
+ const felt=tex(1024,1024,(x,w,h)=>{x.fillStyle='#075238';x.fillRect(0,0,w,h);for(let i=0;i<90000;i++){x.fillStyle=rnd()<.5?'#ffffff0b':'#0000000f';x.fillRect(rnd()*w,rnd()*h,2,2)}}); felt.wrapS=felt.wrapT=T.RepeatWrapping; felt.repeat.set(.18,.18);
+ const wood=tex(1024,1024,(x,w,h)=>{x.fillStyle='#6b3a1c';x.fillRect(0,0,w,h);for(let i=0;i<900;i++){x.strokeStyle=['#3f1f0d55','#8d522944','#2c140855'][i%3];x.lineWidth=1+rnd()*4;const y=rnd()*h;x.beginPath();x.moveTo(0,y);x.bezierCurveTo(w*.3,y+30*rnd()-15,w*.6,y+30*rnd()-15,w,y);x.stroke()}}); wood.wrapS=wood.wrapT=T.RepeatWrapping; wood.repeat.set(.25,.25);
+ flat(ell(A,B),.2,M('#fff',{map:felt,roughness:.95}),-.2); flat(ring(A+.05,B+.05,A-.62,B-.62),.1,M('#fff',{map:wood,roughness:.36,metalness:.05}),0); flat(ring(A-.62,B-.62,A-.69,B-.69),.12,M('#e9b93c',{roughness:.25,metalness:.95}),0); flat(ring(A-1.4,B-1.4,A-1.44,B-1.44),.004,M('#f4d271',{roughness:.8}),.001);
+ class E extends T.Curve{getPoint(t,v=new T.Vector3()){const a=t*Math.PI*2;return v.set(Math.cos(a)*(A+.42),0,Math.sin(a)*(B+.42))}}
+ const rail=add(new T.TubeGeometry(new E,280,.56,32,true),M('#2a130c',{roughness:.42})); rail.scale.y=.78; rail.position.y=.1; flat(ell(A+.75,B+.75),1,M('#3a1d0f',{map:wood,roughness:.4}),-1.25);
+}else{
+ const COL={r:['#c93a22','#fff4e6'],b:['#2a62c9','#fff'],g:['#128a5b','#fff'],k:['#1b1d22','#f4c542']},top={},side={};
+ for(const k in COL){top[k]=tex(256,256,x=>{x.translate(128,128);x.fillStyle=COL[k][0];x.beginPath();x.arc(0,0,128,0,7);x.fill();x.fillStyle=COL[k][1];for(let i=0;i<8;i++){x.save();x.rotate(i*Math.PI/4);x.fillRect(-15,-128,30,34);x.restore()}x.beginPath();x.arc(0,0,72,0,7);x.fill();x.fillStyle=COL[k][0];x.beginPath();x.arc(0,0,60,0,7);x.fill();x.fillStyle=COL[k][1];x.font='90px "Segoe UI Symbol"';x.textAlign='center';x.fillText('♠\uFE0E',0,32)});side[k]=tex(512,32,(x,w,h)=>{x.fillStyle=COL[k][0];x.fillRect(0,0,w,h);x.fillStyle=COL[k][1];for(let i=0;i<8;i++)x.fillRect(i*64+20,0,26,h)})}
+ const cg=new T.CylinderGeometry(.33,.33,.095,64), stack=(k,n,x,z)=>{for(let i=0;i<n;i++){const o=add(cg,[M('#fff',{map:side[k],roughness:.45}),M('#fff',{map:top[k],roughness:.45}),M('#fff')],x+(rnd()-.5)*.04,.05+i*.1,z+(rnd()-.5)*.04);o.rotation.y=rnd()*6}};
+ ({chips1:()=>stack('b',2,0,0),chips2:()=>{stack('b',4,-.35,0);stack('r',2,.36,.08)},chips3:()=>{stack('r',5,-.35,0);stack('g',3,.36,.08)},chips4:()=>{stack('g',6,-.35,0);stack('k',4,.36,.08)},chips5:()=>{stack('k',6,-.62,0);stack('g',8,.1,-.14);stack('r',5,.68,.16)}})[what]();
+ const sh=add(new T.PlaneGeometry(9,9),new T.ShadowMaterial({opacity:.5}),0,0,0); sh.rotation.x=-Math.PI/2; sh.castShadow=false;
+}
+r.render(s,cam); const m=new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements;
+await fetch('/'+what,{method:'POST',body:JSON.stringify({A:Y.A,B:Y.B,W:Y.W,H:Y.H,m:Array.from(m,v=>+v.toFixed(5)),img:r.domElement.toDataURL('image/webp',chips?.9:.86)})});
+</script>

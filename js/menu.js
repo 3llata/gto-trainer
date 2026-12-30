@@ -7,17 +7,19 @@ function menuView() {
   fixFilter(); delete F.spot;
   const any = t("all"), n = F.n, open = n === "all" ? [] : seatsOf(F.fam, n), k = n === "all" ? 0 : n;
   /* the position is picked by tapping a seat; the big blind sits at the bottom */
-  const table = `<div class="picker"><button class="any" data-key="seat" data-v="all" aria-pressed="${F.seat === "all"}">${t("anySeat")}</button>${Array.from({ length: k }, (_, i) => {
-    const a = Math.PI / 2 + (i - n + 1) * 2 * Math.PI / n; return `<button class="spot" style="left:${50 + 50 * Math.cos(a)}%;top:${50 + 50 * Math.sin(a)}%" data-key="seat" data-v="${i}" aria-pressed="${F.seat === i}"${open.includes(i) ? "" : " disabled"}>${pos(n, i)}</button>`;
-  }).join("")}</div>`;
+  const table = `<div class="pickbox"><div class="picker"><button class="any" data-key="seat" data-v="all" aria-pressed="${F.seat === "all"}">${t("anySeat")}</button>${Array.from({ length: k }, (_, i) => {
+    const a = Math.PI / 2 + (i - n + 1) * 2 * Math.PI / n; return `<button class="spot" style="${(p => `left:${p[0]}%;top:${p[1]}%`)(spotAt("mid", Math.cos(a) * (CAMS.mid.A + .6), .3, Math.sin(a) * (CAMS.mid.B + .6)))}" data-key="seat" data-v="${i}" aria-pressed="${F.seat === i}"${open.includes(i) ? "" : " disabled"}>${pos(n, i)}</button>`;
+  }).join("")}</div></div>`;
   $("#main").innerHTML = `<div class="menu"><h1>${t("menuT")}</h1><p class="intro"${rtl()}>${say(t("menuP"))}</p><div class="menucols">
     <section class="where">${group("n", t("format"), [...FMTS.map(([v, f]) => [v, f()]), ["all", any]], "five")}<fieldset class="pickset"><legend>${t("position")}</legend>${table}</fieldset></section>
     <section class="what">${group("fam", t("family"), [...FAMS.filter(f => n === "all" || famOk(f, n)).map(f => [f, t(f)]), ["all", t("mixAll")]], "two")}
       ${F.fam === "pf" ? group("S", t("stack"), [["all", any], ...stackList(n).map(x => [x, x + "bb"])]) + group("A", t("ante"), [["all", any], [0, t("noante")], [1, t("bbante")]]) : ""}
     </section><section class="how">${group("diff", t("diff"), [[0, t("easy")], [1, t("normal")], [2, t("hard")]])}<p class="hint"${rtl()}>${say(t("diffP" + F.diff))}</p>
-      ${group("count", t("hands"), [[10, 10], [25, 25], [50, 50], [0, t("noLimit")]])}${group("timer", t("timer"), [[0, t("off")], [15, "15s"], [30, "30s"]])}</section></div>
+      ${group("count", t("hands"), [[10, 10], [25, 25], [50, 50], [0, t("noLimit")]])}${group("timer", t("timer"), [[0, t("off")], [15, "15s"], [30, "30s"]])}
+      <fieldset class="pickset decks"><legend>${t("cards")}</legend><div>${DECKS.map(d => `<button data-deck="${d}" aria-pressed="${d === deck}">${deckPreview(d)}${t("deck_" + d)}</button>`).join("")}</div></fieldset></section></div>
     <div class="launch"><p>${describe()}</p><button class="next" id="start">${t("start")}</button>${session && !session.over && session.n ? `<button class="plain" id="resume">${t("resume", session.n)}</button>` : ""}</div></div>`;
   $("#main .menu").onclick = e => {
+    const c = e.target.closest("[data-deck]"); if (c) { setDeck(c.dataset.deck); document.querySelectorAll("[data-deck]").forEach(x => x.ariaPressed = x === c); return; }
     const b = e.target.closest("[data-key]"); if (!b) return;
     const { key, v } = b.dataset; F[key] = key === "fam" || v === "all" ? v : +v;
     if (key === "n" && !famFits()) F.fam = F.fam === "mtt" ? "spin" : "mtt";

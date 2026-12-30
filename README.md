@@ -31,6 +31,10 @@ Le flop est trop lourd pour un navigateur (plusieurs Go de regrets). `flop.py` l
 
 Tout est dans `css/style.css` : les couleurs sont les variables en haut du fichier, chacune sous la forme `light-dark(clair, sombre)`. Le site suit le thème du système, et le bouton soleil/lune permet d'en changer. Les polices Gabarito, Atkinson Hyperlegible Next et Readex Pro (arabe) viennent de Google Fonts ; hors ligne, le site utilise une police système.
 
+## Table et cartes
+
+La table et les jetons sont des images rendues une seule fois en 3D par `art/table.html` (three.js) : `python art/render.py <chemin de msedge ou chrome>` les recrée dans `img/` et affiche les nombres de caméra à copier dans `CAMS` (`js/room.js`). Cartes, noms et mises sont du HTML posé dessus avec la même caméra, donc le site reste léger. Deux jeux de cartes au choix du joueur, « vert et or » et « casino classique », définis dans `css/room.css`.
+
 ## Limites
 
 - Push/fold 3-max, 6-max et 9-max : un seul call possible, tapis égaux, pas d'ICM.
